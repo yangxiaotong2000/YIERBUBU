@@ -733,6 +733,7 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'character', value: input.value === '布布' ? '布布' : '一二' };
     case 'alwaysOnTop':
     case 'keyProjection':
+    case 'numpad':
     case 'powerSaving':
     case 'overFullscreen':
       return { kind: input.name, value: input.checked };

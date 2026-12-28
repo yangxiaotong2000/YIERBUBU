@@ -3,7 +3,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-#[cfg(target_os = "linux")]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 use tauri::menu::SubmenuBuilder;
 use tauri::{
     async_runtime,
@@ -43,6 +43,20 @@ pub(super) fn click_through_label(enabled: bool) -> &'static str {
     } else {
         "开启鼠标穿透"
     }
+}
+
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+fn build_actions_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Submenu<tauri::Wry>> {
+    SubmenuBuilder::new(app, "动作")
+        .text("play-tea", "喝茶")
+        .text("play-boba", "奶茶")
+        .text("play-stretch", "伸懒腰")
+        .text("play-whistle", "吹口哨")
+        .text("play-style", "打扮")
+        .text("play-fishing", "摸鱼")
+        .text("play-phone", "玩手机")
+        .text("play-sleep", "睡觉")
+        .build()
 }
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -109,7 +123,8 @@ pub(super) fn rebuild_linux_context_menu(app: &AppHandle, desktop: &Desktop) -> 
         let interact_menu = SubmenuBuilder::new(app, "互动")
             .items(&[&eat_menu, &drink_menu, &do_menu])
             .build()?;
-        builder = builder.items(&[&interact_menu]);
+        let actions_menu = build_actions_menu(app)?;
+        builder = builder.items(&[&interact_menu, &actions_menu]);
     } else if !meta.menu_actions.is_empty() {
         let mut sub = SubmenuBuilder::new(app, "互动");
         for action in &meta.menu_actions {
@@ -144,8 +159,11 @@ pub(super) fn setup_tray(app: &App, tray: &TrayIcon) -> tauri::Result<()> {
         pause: item("pause-input", "暂停键鼠响应")?,
         click_through: item("click-through", click_through_label(click_through))?,
     };
+    let actions = build_actions_menu(app.handle())?;
     let menu = MenuBuilder::new(app)
         .text("settings", "设置…")
+        .separator()
+        .item(&actions)
         .separator()
         .items(&[&items.visibility, &items.pause, &items.click_through])
         .text("reset-position", "重置位置")
@@ -187,6 +205,14 @@ pub(super) fn menu_action_for_id(
             action_id,
             selection_version,
         });
+    }
+    if let Some(kind) = id.strip_prefix("play-") {
+        if matches!(
+            kind,
+            "tea" | "boba" | "stretch" | "whistle" | "style" | "fishing" | "phone" | "sleep"
+        ) {
+            return Some(MenuAction::PlayAction(kind.to_string()));
+        }
     }
     Some(match id {
         "settings" => MenuAction::Settings,
@@ -277,6 +303,7 @@ pub enum MenuAction {
         #[serde(rename = "selectionVersion")]
         selection_version: u64,
     },
+    PlayAction(String),
     Hide,
     Show,
     Pause,
@@ -366,6 +393,9 @@ pub fn run_menu_action(app: &AppHandle, action: MenuAction) -> Result<(), String
             MenuAction::SwitchCharacter => unreachable!(),
             MenuAction::Interact(interaction) => {
                 window.emit("pet-interact", interaction)?;
+            }
+            MenuAction::PlayAction(kind) => {
+                window.emit("pet-play-action", kind)?;
             }
             MenuAction::InteractAction {
                 action_id,

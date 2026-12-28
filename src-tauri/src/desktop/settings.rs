@@ -145,6 +145,7 @@ pub(super) struct Preferences {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) accessories: BTreeMap<String, SavedAccessoryState>,
     pub(super) devices_face_pet: bool,
+    pub(super) numpad: bool,
     pub(super) keyboard_layout: KeyboardLayout,
     pub(super) update_mode: UpdateMode,
     pub(super) rest_reminder: RestReminder,
@@ -163,6 +164,7 @@ impl Default for Preferences {
             headphones: false,
             accessories: BTreeMap::new(),
             devices_face_pet: false,
+            numpad: false,
             keyboard_layout: KeyboardLayout::default(),
             update_mode: UpdateMode::Manual,
             rest_reminder: RestReminder::default(),
@@ -182,6 +184,7 @@ pub enum PreferenceChange {
     PowerSaving(bool),
     Accessory(AccessoryPreferenceChange),
     DevicesFacePet(bool),
+    Numpad(bool),
     KeyboardLayout(KeyboardLayout),
     UpdateMode(UpdateMode),
     RestReminder(RestReminder),

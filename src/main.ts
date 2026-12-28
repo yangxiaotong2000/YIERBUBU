@@ -2,7 +2,7 @@ import './style.css';
 import { AiReminders, AiReactionEvent } from './aiReminders';
 import { idleInterval, MotionCadence } from './renderCadence';
 import {
-  defaultKeyboardLayout, isKeyboardLayout, keyAtPoint, keyForCode,
+  defaultKeyboardLayout, effectiveKeyboardLayout, isKeyboardLayout, keyAtPoint, keyForCode,
   type KeyboardLayout, type KeyPlacement,
 } from './keyboard';
 import {
@@ -155,8 +155,10 @@ async function startBearScene(
   const music = new SceneMusic(updateSceneLabel, render, () => frameId !== null);
   let startupPreferences: PetPreferences | undefined;
   let projectionEnabled = projectionControl.checked;
-  const initialLayout: KeyboardLayout = layoutControl && isKeyboardLayout(layoutControl.value)
+  let preferredLayout: KeyboardLayout = layoutControl && isKeyboardLayout(layoutControl.value)
     ? layoutControl.value : defaultKeyboardLayout;
+  let numpadEnabled = !tauri && new URLSearchParams(location.search).get('numpad') === '1';
+  const initialLayout = effectiveKeyboardLayout(preferredLayout, numpadEnabled);
   const paws = createPawController(initialLayout, scheduleMotion);
   const { workstation, motions, mouseButtons, left, right, typingGaze, typingOffset, depths,
     hasHeldMouseButton, resetMouseButtons, clearTypingIdle, scheduleTypingIdle } = paws;
@@ -334,7 +336,12 @@ async function startBearScene(
       workstation.devicesFacePet = settings.preferences.devicesFacePet;
       passThroughCursor = settings.passThroughCursor ?? null;
       if (isKeyboardLayout(settings.preferences.keyboardLayout)) {
-        workstation.keyboardLayout = settings.preferences.keyboardLayout;
+        preferredLayout = settings.preferences.keyboardLayout;
+      }
+      numpadEnabled = settings.preferences.numpad === true;
+      const initialEffectiveLayout = effectiveKeyboardLayout(preferredLayout, numpadEnabled);
+      if (workstation.keyboardLayout !== initialEffectiveLayout) {
+        workstation.keyboardLayout = initialEffectiveLayout;
         Object.assign(mouse, mouseHomeFor(workstation.keyboardLayout));
       }
       setBaseOpacity(settings.preferences.opacity);
@@ -360,7 +367,9 @@ async function startBearScene(
   } else {
     projectionControl.addEventListener('change', () => setProjectionEnabled(projectionControl.checked));
     layoutControl?.addEventListener('change', () => {
-      if (isKeyboardLayout(layoutControl.value)) setKeyboardLayout(layoutControl.value);
+      if (!isKeyboardLayout(layoutControl.value)) return;
+      preferredLayout = layoutControl.value;
+      setKeyboardLayout(effectiveKeyboardLayout(preferredLayout, numpadEnabled));
     });
     characters.addEventListener('change', () => selectCharacter(syncCharacter()));
   }
@@ -1281,6 +1290,41 @@ async function startBearScene(
     scheduleMotion();
   }
 
+  // 右键/托盘「动作」菜单手动点选：短动作复用互动入口，摸鱼/玩手机/睡觉直接启动待机。
+  function playManualAction(requested: string): void {
+    if (exitStartedAt !== null || pendingExit || isHidden() || vectorPointerGesture) return;
+    const kind = requested === 'style'
+      ? (character === '一二' ? 'makeup' : 'nosePick')
+      : requested;
+    if (isShortIdle(kind)) {
+      triggerInteraction(kind);
+      return;
+    }
+    if (kind !== 'fishing' && kind !== 'phone' && kind !== 'sleep') return;
+    if (activeVectorRuntime || interactions.switching(character) || interactionMode() !== 'normal') return;
+    const now = performance.now();
+    endEntrance(now);
+    endTeam(now);
+    rest.finish(now);
+    idle.lastActivityAt = now;
+    stopHeadRub();
+    stopCheekPinch(true);
+    clearInput(true, true);
+    const compatible = !actionRequiresHeadphonesOff(kind);
+    interactions.clearQueue();
+    if (compatible) headphones.cancelPendingIdle(now);
+    idle.reset();
+    if (compatible && headphones.isTransitioning()) {
+      // 佩戴/摘下耳机过渡中不打断，保持当前状态。
+      render();
+      scheduleMotion();
+      return;
+    }
+    if (requestStartIdle(kind, now, true)) scheduleIdleTick(now);
+    render();
+    scheduleMotion();
+  }
+
   if (!unwatchTeam) bindTeamEvents();
 
   function recordActivity(): void {
@@ -2162,8 +2206,10 @@ async function startBearScene(
         scheduleMotion();
       }
       if (isKeyboardLayout(payload.keyboardLayout)) {
-        setKeyboardLayout(payload.keyboardLayout);
+        preferredLayout = payload.keyboardLayout;
       }
+      numpadEnabled = payload.numpad === true;
+      setKeyboardLayout(effectiveKeyboardLayout(preferredLayout, numpadEnabled));
       setProjectionEnabled(payload.keyProjection);
       applyAccessoryPreferences(payload);
       rest.updatePreferences(payload.restReminder);
@@ -2228,6 +2274,9 @@ async function startBearScene(
         return;
       }
       if (payload.version === activation.version) triggerInteraction(payload.actionId);
+    });
+    void petWindow.listen<string>('pet-play-action', ({ payload }) => {
+      playManualAction(payload);
     });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null || pendingExit) return;

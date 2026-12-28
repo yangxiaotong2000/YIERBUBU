@@ -329,6 +329,7 @@ pub fn set_pet_preference(
             }
         }
         PreferenceChange::DevicesFacePet(value) => file.saved.preferences.devices_face_pet = value,
+        PreferenceChange::Numpad(value) => file.saved.preferences.numpad = value,
         PreferenceChange::KeyboardLayout(value) => file.saved.preferences.keyboard_layout = value,
         PreferenceChange::UpdateMode(value) => file.saved.preferences.update_mode = value,
         PreferenceChange::RestReminder(value) => {
@@ -365,6 +366,7 @@ pub fn set_pet_preference(
             | PreferenceChange::KeyProjection(_)
             | PreferenceChange::Accessory(_)
             | PreferenceChange::DevicesFacePet(_)
+            | PreferenceChange::Numpad(_)
             | PreferenceChange::KeyboardLayout(_)
     ) {
         app.emit("pet-preferences", preferences)

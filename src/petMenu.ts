@@ -19,7 +19,8 @@ interface PetMenuState {
 type MenuActionPayload =
   | string
   | { interact: string }
-  | { interactAction: { actionId: string; selectionVersion: number } };
+  | { interactAction: { actionId: string; selectionVersion: number } }
+  | { playAction: string };
 type CategoryId = 'eat' | 'drink' | 'do';
 
 const stage = document.querySelector<HTMLDivElement>('#menu-stage')!;
@@ -27,6 +28,8 @@ const rootMenu = document.querySelector<HTMLDivElement>('#menu-root')!;
 const interactTrigger = document.querySelector<HTMLButtonElement>('#interact-trigger')!;
 const interactMenu = document.querySelector<HTMLDivElement>('#submenu-interact')!;
 const customInteractMenu = document.querySelector<HTMLDivElement>('#submenu-custom-interact')!;
+const actionsTrigger = document.querySelector<HTMLButtonElement>('#actions-trigger')!;
+const actionsMenu = document.querySelector<HTMLDivElement>('#submenu-actions')!;
 const switchCharacter = document.querySelector<HTMLButtonElement>('#switch-character')!;
 const pause = document.querySelector<HTMLButtonElement>('#pause')!;
 const partnerInteract = document.querySelector<HTMLButtonElement>('#partner-interact')!;
@@ -57,6 +60,7 @@ let expandLeft = false;
 let activeCategory: CategoryId | null = null;
 let usingCustomInteract = false;
 let hasInteractSubmenu = true;
+let hasActionsSubmenu = true;
 let currentSelectionVersion = 0;
 let closeTimer: number | undefined;
 let switchTimer: number | undefined;
@@ -107,7 +111,12 @@ function measurePanel(panel: HTMLDivElement, naturalHeight = true): { width: num
 
 function measureCurrentMetrics(naturalHeight = true): MenuLayoutMetrics {
   const root = measurePanel(rootMenu, naturalHeight);
-  if (!hasInteractSubmenu) {
+  const level2Panels: HTMLDivElement[] = [];
+  if (hasInteractSubmenu) {
+    level2Panels.push(usingCustomInteract ? customInteractMenu : interactMenu);
+  }
+  if (hasActionsSubmenu) level2Panels.push(actionsMenu);
+  if (!level2Panels.length) {
     return {
       rootWidth: root.width,
       level2Width: 0,
@@ -116,29 +125,29 @@ function measureCurrentMetrics(naturalHeight = true): MenuLayoutMetrics {
       height: stageMargin * 2 + root.height,
     };
   }
-  if (usingCustomInteract) {
-    const level2 = measurePanel(customInteractMenu, naturalHeight);
-    return {
-      rootWidth: root.width,
-      level2Width: level2.width,
-      level3Width: 0,
-      width: stageMargin * 2 + root.width + panelGap + level2.width,
-      height: stageMargin * 2 + Math.max(root.height, level2.height),
-    };
+  let level2Width = 0;
+  let level2Height = 0;
+  for (const panel of level2Panels) {
+    const size = measurePanel(panel, naturalHeight);
+    if (size.width > level2Width) level2Width = size.width;
+    if (size.height > level2Height) level2Height = size.height;
   }
-  const level2 = measurePanel(interactMenu, naturalHeight);
+  const hasLevel3 = hasInteractSubmenu && !usingCustomInteract;
   let level3Width = 0;
   let level3Height = 0;
-  for (const panel of categoryPanels.values()) {
-    const size = measurePanel(panel, naturalHeight);
-    if (size.width > level3Width) level3Width = size.width;
-    if (size.height > level3Height) level3Height = size.height;
+  if (hasLevel3) {
+    for (const panel of categoryPanels.values()) {
+      const size = measurePanel(panel, naturalHeight);
+      if (size.width > level3Width) level3Width = size.width;
+      if (size.height > level3Height) level3Height = size.height;
+    }
   }
-  const width = stageMargin * 2 + root.width + panelGap + level2.width + panelGap + level3Width;
-  const height = stageMargin * 2 + Math.max(root.height, level2.height, level3Height);
+  const width = stageMargin * 2 + root.width + panelGap + level2Width
+    + (hasLevel3 ? panelGap + level3Width : 0);
+  const height = stageMargin * 2 + Math.max(root.height, level2Height, level3Height);
   return {
     rootWidth: root.width,
-    level2Width: level2.width,
+    level2Width,
     level3Width,
     width,
     height,
@@ -199,6 +208,7 @@ function repositionOpenPanels() {
   applyPanelOffsets();
   const level2Panel = activeInteractPanel();
   if (!level2Panel.hidden) positionPanel(level2Panel, interactTrigger);
+  if (!actionsMenu.hidden) positionPanel(actionsMenu, actionsTrigger);
   if (activeCategory) {
     const trigger = categoryTriggers.find(item => item.dataset.category === activeCategory);
     const panel = categoryPanels.get(activeCategory);
@@ -225,18 +235,37 @@ function closeSubmenus() {
   closeCategoryMenu();
   interactMenu.hidden = true;
   customInteractMenu.hidden = true;
+  actionsMenu.hidden = true;
   interactTrigger.setAttribute('aria-expanded', 'false');
+  actionsTrigger.setAttribute('aria-expanded', 'false');
 }
 
 function openInteractMenu() {
   if (!hasInteractSubmenu) return;
   clearTimers();
+  actionsMenu.hidden = true;
+  actionsTrigger.setAttribute('aria-expanded', 'false');
   const panel = activeInteractPanel();
   if (panel.hidden) {
     applyPanelOffsets();
     panel.hidden = false;
     interactTrigger.setAttribute('aria-expanded', 'true');
     positionPanel(panel, interactTrigger);
+  }
+}
+
+function openActionsMenu() {
+  if (!hasActionsSubmenu) return;
+  clearTimers();
+  closeCategoryMenu();
+  interactMenu.hidden = true;
+  customInteractMenu.hidden = true;
+  interactTrigger.setAttribute('aria-expanded', 'false');
+  if (actionsMenu.hidden) {
+    applyPanelOffsets();
+    actionsMenu.hidden = false;
+    actionsTrigger.setAttribute('aria-expanded', 'true');
+    positionPanel(actionsMenu, actionsTrigger);
   }
 }
 
@@ -257,7 +286,7 @@ function openCategoryMenu(category: CategoryId) {
 }
 
 function scheduleCloseSubmenus() {
-  if (interactMenu.hidden && customInteractMenu.hidden) return;
+  if (interactMenu.hidden && customInteractMenu.hidden && actionsMenu.hidden) return;
   window.clearTimeout(closeTimer);
   closeTimer = window.setTimeout(closeSubmenus, closeDelayMs);
 }
@@ -298,7 +327,9 @@ function applyMenuState(state: PetMenuState) {
   if (isBuiltin) {
     usingCustomInteract = false;
     hasInteractSubmenu = true;
+    hasActionsSubmenu = true;
     interactTrigger.hidden = false;
+    actionsTrigger.hidden = false;
     applyCharacter(state.character);
     if (state.switchLabel) switchCharacter.textContent = state.switchLabel;
     if (state.theme) document.documentElement.dataset.theme = state.theme;
@@ -312,7 +343,9 @@ function applyMenuState(state: PetMenuState) {
   const actions = state.menuActions ?? [];
   usingCustomInteract = true;
   hasInteractSubmenu = actions.length > 0;
+  hasActionsSubmenu = false;
   interactTrigger.hidden = !hasInteractSubmenu;
+  actionsTrigger.hidden = true;
   closeSubmenus();
   customInteractMenu.replaceChildren();
   for (const action of actions) {
@@ -428,6 +461,12 @@ for (const item of rootMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem
       openInteractMenu();
       if (event.detail === 0) menuItems(activeInteractPanel())[0]?.focus();
     });
+  } else if (item === actionsTrigger) {
+    item.addEventListener('pointerenter', () => openActionsMenu());
+    item.addEventListener('click', event => {
+      openActionsMenu();
+      if (event.detail === 0) menuItems(actionsMenu)[0]?.focus();
+    });
   } else {
     item.addEventListener('pointerenter', () => scheduleCloseSubmenus());
     item.addEventListener('click', () => dismiss(item.dataset.action));
@@ -442,6 +481,15 @@ customInteractMenu.addEventListener('pointerenter', () => {
   window.clearTimeout(closeTimer);
   closeTimer = undefined;
 });
+actionsMenu.addEventListener('pointerenter', () => {
+  window.clearTimeout(closeTimer);
+  closeTimer = undefined;
+});
+for (const item of actionsMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')) {
+  const kind = item.dataset.play;
+  if (!kind) continue;
+  item.addEventListener('click', () => dismiss({ playAction: kind }));
+}
 
 for (const trigger of categoryTriggers) {
   const category = trigger.dataset.category as CategoryId | undefined;
@@ -495,6 +543,9 @@ document.addEventListener('keydown', event => {
       } else if (activePanel === interactMenu || activePanel === customInteractMenu) {
         closeSubmenus();
         interactTrigger.focus();
+      } else if (activePanel === actionsMenu) {
+        closeSubmenus();
+        actionsTrigger.focus();
       } else {
         dismiss();
       }
@@ -504,6 +555,12 @@ document.addEventListener('keydown', event => {
         event.preventDefault();
         openInteractMenu();
         menuItems(activeInteractPanel())[0]?.focus();
+        return;
+      }
+      if (active === actionsTrigger) {
+        event.preventDefault();
+        openActionsMenu();
+        menuItems(actionsMenu)[0]?.focus();
         return;
       }
       if (active?.dataset.category) {
@@ -527,6 +584,12 @@ document.addEventListener('keydown', event => {
         event.preventDefault();
         closeSubmenus();
         interactTrigger.focus();
+        return;
+      }
+      if (activePanel === actionsMenu) {
+        event.preventDefault();
+        closeSubmenus();
+        actionsTrigger.focus();
         return;
       }
       return;

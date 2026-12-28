@@ -17,6 +17,10 @@
         <span>互动</span>
         <span class="submenu-arrow" aria-hidden="true">▸</span>
       </button>
+      <button role="menuitem" type="button" class="has-submenu" id="actions-trigger" aria-haspopup="menu" aria-expanded="false">
+        <span>动作</span>
+        <span class="submenu-arrow" aria-hidden="true">▸</span>
+      </button>
       <button role="menuitem" type="button" data-action="hide">隐藏桌宠</button>
       <button role="menuitem" type="button" data-action="pause" id="pause">暂停键鼠响应</button>
       <button role="menuitem" type="button" data-action="enablePassThrough">开启鼠标穿透</button>
@@ -61,6 +65,17 @@
     </div>
 
     <div role="menu" aria-label="角色互动" class="menu-panel menu-level-2" id="submenu-custom-interact" hidden></div>
+
+    <div role="menu" aria-label="动作" class="menu-panel menu-level-2" id="submenu-actions" hidden>
+      <button role="menuitem" type="button" data-play="tea">喝茶</button>
+      <button role="menuitem" type="button" data-play="boba">奶茶</button>
+      <button role="menuitem" type="button" data-play="stretch">伸懒腰</button>
+      <button role="menuitem" type="button" data-play="whistle">吹口哨</button>
+      <button role="menuitem" type="button" data-play="style">打扮</button>
+      <button role="menuitem" type="button" data-play="fishing">摸鱼</button>
+      <button role="menuitem" type="button" data-play="phone">玩手机</button>
+      <button role="menuitem" type="button" data-play="sleep">睡觉</button>
+    </div>
   </div>
 </body>
 </html>

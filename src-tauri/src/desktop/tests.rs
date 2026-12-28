@@ -941,6 +941,18 @@ fn checks_exit_animation_presence_and_dynamic_menu_action_ids() {
         menu_action_for_id("act:notanumber:nod", true, false, false, Character::一二),
         None
     );
+    assert_eq!(
+        menu_action_for_id("play-tea", true, false, false, Character::一二),
+        Some(MenuAction::PlayAction("tea".into()))
+    );
+    assert_eq!(
+        menu_action_for_id("play-fishing", true, false, false, Character::布布),
+        Some(MenuAction::PlayAction("fishing".into()))
+    );
+    assert_eq!(
+        menu_action_for_id("play-unknown", true, false, false, Character::一二),
+        None
+    );
 
     let parsed: MenuAction = serde_json::from_str(
         r#"{ "interactAction": { "actionId": "bloom", "selectionVersion": 12 } }"#,
@@ -953,6 +965,8 @@ fn checks_exit_animation_presence_and_dynamic_menu_action_ids() {
             selection_version: 12,
         }
     );
+    let play: MenuAction = serde_json::from_str(r#"{ "playAction": "fishing" }"#).unwrap();
+    assert_eq!(play, MenuAction::PlayAction("fishing".into()));
 
     let _ = fs::remove_dir_all(&root);
 }

@@ -430,6 +430,12 @@ export function isKeyboardLayout(value: string): value is KeyboardLayout {
   return Object.prototype.hasOwnProperty.call(layoutSpecs, value);
 }
 
+// 开启小键盘后，紧凑的 87 键布局切换为带右侧数字小键盘的 98 键布局；
+// 其余布局本身已包含小键盘，保持不变。
+export function effectiveKeyboardLayout(layout: KeyboardLayout, numpad: boolean): KeyboardLayout {
+  return numpad && layout === '87' ? '98' : layout;
+}
+
 // Extend the deck's left edge as a line, including its outer stroke.
 // Staying on the left of this line is safe even beside the rounded corners.
 export function keyboardLeftAt(layout: KeyboardLayout, y: number): number {
